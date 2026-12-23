@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <title>Characterizing gradient instability in RNNs | Cristian Gutiérrez</title>
+        <link rel="stylesheet" href="/styles.css">
+        <link rel="preconnect" href="https://fonts.googleapis.com">
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Serif:ital,wght@0,200;0,300;0,400;0,500;0,600;0,700;1,100;1,200;1,300;1,400;1,500;1,600;1,700&display=swap" rel="stylesheet">
+        <meta name="description" content="Why gradients vanish or explode in vanilla RNNs, by looking at the Jacobian of the hidden state.">
+        <script>
+            /* Fixed scale: auto-matching measures the wrong font if IBM Plex Serif has not loaded yet. */
+            window.MathJax = { chtml: { matchFontHeight: false, scale: 1.19 } };
+        </script>
+        <script id="MathJax-script" async
+                src="https://cdn.jsdelivr.net/npm/mathjax@3.0.1/es5/tex-mml-chtml.js">
+        </script>
+        <style>
+            /* Display equations: drop MathJax's own margin (the post already spaces blocks) and enlarge them. */
+            mjx-container[display="true"] { margin: 0 !important; }
+            mjx-container[display="true"] mjx-math { font-size: 105%; }
+        </style>
+    </head>
+
+    <body class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 font-serif text-foreground text-sm sm:text-lg">
+        <div class="mx-auto max-w-3xl flex min-h-screen flex-col justify-between">
+            <div>
+                <nav aria-label="Main navigation" class="flex h-16 shrink-0 items-center justify-between lg:pt-5">
+                    <div>
+                        <a href="/" class="inline-flex items-center pr-1 pt-1 text-lg sm:text-2xl font-bold subpixel-antialiased text-black">@ggcr</a>
+                    </div>
+                    <div class="flex items-center gap-x-2 sm:gap-x-5">
+                        <a href="/" class="no-underline hover:underline inline-flex items-center px-1 pt-1 antialiased font-medium tracking-tight text-gray-700 hover:text-gray-900">home</a>
+                        <a href="/blog/" aria-current="location" class="no-underline hover:underline inline-flex items-center px-1 pt-1 antialiased font-medium tracking-tight text-gray-700 hover:text-gray-900">posts</a>
+                        <a href="/whiteboards/" class="no-underline hover:underline inline-flex items-center px-1 pt-1 antialiased font-medium tracking-tight text-gray-700 hover:text-gray-900">whiteboards</a>
+                    </div>
+                </nav>
+                <main class="min-w-0">
+                    <article>
+                        <header class="mt-6 sm:mt-10">
+                            <h1 class="leading-snug text-lg sm:text-2xl font-semibold text-foreground">Characterizing gradient instability in RNNs</h1>
+                            <p class="text-gray-600 text-xs sm:text-sm mt-2 sm:mt-4 opacity-75 italic">Recurrent Neural Networks, Backpropagation Through Time, Jacobian.</p>
+                            <div class="mt-4 border-t border-gray-300 pt-2 flex justify-between gap-4 text-gray-600 text-xs sm:text-sm">
+                                <p>By <span class="font-semibold text-teal-800">Cristian Gutiérrez</span></p>
+                                <time datetime="2026-12-23">23rd of December, 2026</time>
+                            </div>
+                        </header>
+                        <div id="post-content" class="mt-8 text-gray-800 space-y-5 leading-relaxed">
+<p>We have that the hidden state of a vanilla RNN is computed as:</p>
+<div class="min-w-0 overflow-x-auto">$$
+h_t = \tanh(W_{hh} h_{t-1} + W_{xh} x_t + b)
+$$</div>
+<p>When we backpropagate through time, the gradient has to travel from \(h_t\) to \(h_{t-1}\), then to \(h_{t-2}\), and so on. Thus, we need to compute the partial derivative:</p>
+<div class="min-w-0 overflow-x-auto">$$
+\frac{\partial h_t}{\partial h_{t-1}}
+$$</div>
+<p>Because \(h_t \in \mathbb{R}^N\) is non-scalar, we will be computing a <strong>Jacobian</strong>.</p>
+<p>Notice \(h_{t-1}\) is wrapped inside a \(\tanh\), so we must apply the chain rule. We give a name to what is inside:</p>
+<div class="min-w-0 overflow-x-auto">$$
+h_t = \tanh(z_t), \qquad z_t = W_{hh} h_{t-1} + W_{xh} x_t + b
+$$</div>
+<p>and differentiate each part:</p>
+<div class="min-w-0 overflow-x-auto">$$
+\frac{\partial h_t}{\partial h_{t-1}} = \underbrace{\frac{\partial h_t}{\partial z_t}}_{\text{outer}} \cdot \underbrace{\frac{\partial z_t}{\partial h_{t-1}}}_{\text{inner}}
+$$</div>
+<p>For the inner:</p>
+<div class="min-w-0 overflow-x-auto">$$
+\frac{\partial z_t}{\partial h_{t-1}} = W_{hh}
+$$</div>
+<p>For the outer:</p>
+<div class="min-w-0 overflow-x-auto">$$
+\frac{\partial h_t}{\partial z_t} = \text{diag}\big(1 - \tanh^2(z_t)\big)
+$$</div>
+<p>Putting both together, and because \(h_t = \tanh(z_t)\), we see that:</p>
+<div class="min-w-0 overflow-x-auto">$$
+\frac{\partial h_t}{\partial h_{t-1}} = \text{diag}\big(1 - \tanh^2(z_t)\big)\, W_{hh} = \text{diag}(1 - h_t^2)\, W_{hh}
+$$</div>
+<p>Notice \(\tanh\) guarantees us that \(h_t\) will be in the \((-1, 1)\) range, and the power of 2 that \(h_t^2\) will be in \([0, 1)\). Hence, the diagonal \(1 - h_t^2\) will be in \((0, 1]\) and can never make the gradient bigger.</p>
+<p>So, as we multiply by this Jacobian at every time-step:</p>
+<ul class="ml-5 list-disc space-y-4">
+<li><strong>Exploding gradients</strong> can only come from \(W_{hh}\).</li>
+<li><strong>Vanishing gradients</strong> can come from both terms, the diagonal or \(W_{hh}\).</li>
+</ul>
+                        </div>
+                    </article>
+                </main>
+                <footer class="mt-16 flex items-center justify-between gap-4 pb-8 sm:mt-20 sm:pb-10">
+                    <div><p class="text-gray-600">Cristian Gutiérrez @ 2026</p></div>
+                    <div class="flex items-center gap-4">
+                        <a href="https://scholar.google.com/citations?user=E_hvIgYAAAAJ&amp;hl=en" target="_blank" rel="noopener noreferrer" class="inline-flex" aria-label="Google Scholar">
+                            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="#9D9D9D" class="w-5 h-5"><path d="M5.242 13.769L0 9.5 12 0l12 9.5-5.242 4.269C17.548 11.249 14.978 9.5 12 9.5c-2.977 0-5.548 1.748-6.758 4.269zM12 10a7 7 0 1 0 0 14 7 7 0 0 0 0-14z"/></svg>
+                        </a>
+                        <a href="https://github.com/ggcr" target="_blank" rel="noopener noreferrer" class="inline-flex" aria-label="GitHub">
+                            <img class="h-5 w-5 object-contain" src="/github.png" alt="GitHub">
+                        </a>
+                        <a href="https://huggingface.co/ggcristian" target="_blank" rel="noopener noreferrer" class="inline-flex" aria-label="Hugging Face">
+                            <img class="h-5 w-5 object-contain" src="/huggingface.svg" alt="Hugging Face">
+                        </a>
+                        <a href="https://www.linkedin.com/in/ggcr/" target="_blank" rel="noopener noreferrer" class="inline-flex" aria-label="LinkedIn">
+                            <img class="h-4 w-4 object-contain" src="/linkedin.png" alt="LinkedIn">
+                        </a>
+                        <a href="mailto:ggcristian@icloud.com" class="inline-flex" aria-label="Email Cristian">
+                            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="#9D9D9D" class="w-5 h-5">
+                                <path d="M1.5 8.67v8.58a3 3 0 003 3h15a3 3 0 003-3V8.67l-8.928 5.493a3 3 0 01-3.144 0L1.5 8.67z" />
+                                <path d="M22.5 6.908V6.75a3 3 0 00-3-3h-15a3 3 0 00-3 3v.158l9.714 5.978a1.5 1.5 0 001.572 0L22.5 6.908z" />
+                            </svg>
+                        </a>
+                    </div>
+                </footer>
+            </div>
+        </div>
+    </body>
+</html>
