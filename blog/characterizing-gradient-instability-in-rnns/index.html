@@ -77,11 +77,17 @@ $$</div>
 \frac{\partial h_t}{\partial h_{t-1}} = \text{diag}\big(1 - \tanh^2(z_t)\big)\, W_{hh} = \text{diag}(1 - h_t^2)\, W_{hh}
 $$</div>
 <p>Notice \(\tanh\) guarantees us that \(h_t\) will be in the \((-1, 1)\) range, and the power of 2 that \(h_t^2\) will be in \([0, 1)\). Hence, the diagonal \(1 - h_t^2\) will be in \((0, 1]\) and can never make the gradient bigger.</p>
+<p>We can further characterize \(W_{hh}\) with its Singular Value Decomposition:</p>
+<div class="min-w-0 overflow-x-auto">$$
+W_{hh} = U \Sigma V^T
+$$</div>
+<p>where the largest singular value in \(\Sigma\), \(\sigma_1\), is the most that \(W_{hh}\) can stretch a vector.</p>
 <p>So, as we multiply by this Jacobian at every time-step:</p>
 <ul class="ml-5 list-disc space-y-4">
-<li><strong>Exploding gradients</strong> can only come from \(W_{hh}\).</li>
-<li><strong>Vanishing gradients</strong> can come from both terms, the diagonal or \(W_{hh}\).</li>
+<li><strong>Exploding risk</strong>: can only come from \(W_{hh}\), when \(\sigma_1 &gt; 1\).</li>
+<li><strong>Vanishing risk</strong>: can come from both terms, the diagonal or \(W_{hh}\) when \(\sigma_1 &lt; 1\).</li>
 </ul>
+<p>Exploding gradients can be controlled with gradient clipping, but vanishing is indeed the real problem. If we scale up the gradient to recover the earliest time-steps, we also scale up the latest ones, which were way bigger already. Ironically, we might introduce an exploding gradient while trying to correct the vanishing one.</p>
                         </div>
                     </article>
                 </main>
